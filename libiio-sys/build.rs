@@ -13,14 +13,28 @@
 use std::env;
 
 fn config_macos() {
-    println!("cargo:rustc-link-lib=framework=iio");
-
-    if cfg!(target_arch = "x86_64") {
-        println!(r"cargo:rustc-link-search=framework=/usr/local/Frameworks/");
+    // Homebrew libiio is a dylib, not a framework.
+    // Use pkg-config if available, else fall back to known paths.
+    if std::process::Command::new("pkg-config")
+        .args(["--exists", "libiio"])
+        .status()
+        .is_ok()
+    {
+        println!("cargo:rustc-link-lib=iio");
+        if let Ok(libdir) = std::process::Command::new("pkg-config")
+            .args(["--variable=libdir", "libiio"])
+            .output()
+        {
+            let dir = String::from_utf8_lossy(&libdir.stdout).trim().to_string();
+            if !dir.is_empty() {
+                println!("cargo:rustc-link-search=native={dir}");
+            }
+        }
+        return;
     }
-    else {
-        println!(r"cargo:rustc-link-search=framework=/opt/homebrew/Frameworks/");
-    }
+    // Fallback: Homebrew dylib path
+    println!("cargo:rustc-link-search=native=/opt/homebrew/lib");
+    println!("cargo:rustc-link-lib=iio");
 }
 
 fn main() {
